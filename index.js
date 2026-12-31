@@ -19,7 +19,9 @@ if (missing.length) {
 const STAFF = YETKILI_ROL_ID.split(',').map((s) => s.trim()).filter(Boolean);
 
 http.createServer((_, res) => res.end('Ticket botu aktif')).listen(PORT);
-const client = new Client({ intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildVoiceStates] });
+const client = new Client({ intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildVoiceStates],
+  presence: { status: 'online', activities: [{ name: 'Beyazatlı Family', state: 'Beyazatlı Family', type: 4 }] }, // 4 = özel durum
+});
 const opening = new Set();
 // Bilet türleri: istediğin gibi değiştirebilirsin
 const TYPES = {
