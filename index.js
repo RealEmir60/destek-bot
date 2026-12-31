@@ -5,6 +5,7 @@ const {
   PermissionFlagsBits: P, ActionRowBuilder, ButtonBuilder, ButtonStyle, ModalBuilder, TextInputBuilder, TextInputStyle,
   StringSelectMenuBuilder, UserSelectMenuBuilder,
 } = require('discord.js');
+const { joinVoiceChannel, getVoiceConnection, VoiceConnectionStatus, entersState } = require('@discordjs/voice');
 
 const {
   TOKEN, GUILD_ID = '', YETKILI_ROL_ID = '', YONETICI_ROL_ID = '', TICKET_KATEGORI_ID = '', LOG_KANAL_ID = '',
@@ -14,7 +15,7 @@ if (!TOKEN || !YETKILI_ROL_ID || !TICKET_KATEGORI_ID) throw new Error('TOKEN, YE
 const STAFF = YETKILI_ROL_ID.split(',').map((s) => s.trim()).filter(Boolean);
 
 http.createServer((_, res) => res.end('Ticket botu aktif')).listen(PORT);
-const client = new Client({ intents: [GatewayIntentBits.Guilds] });
+const client = new Client({ intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildVoiceStates] });
 const opening = new Set();
 // Bilet türleri: istediğin gibi değiştirebilirsin
 const TYPES = {
@@ -169,8 +170,33 @@ async function ticketCommand(i) {
   return askClose(i);
 }
 
+async function voiceCommand(i) {
+  if (!isManager(i)) return i.reply(hidden('Bu komutu yalnızca yönetici rolündekiler kullanabilir.'));
+  if (i.commandName === 'sesten-cik') {
+    const connection = getVoiceConnection(i.guildId);
+    if (!connection) return i.reply(hidden('Bot seste değil.'));
+    connection.destroy();
+    return i.reply(hidden('👋 Sesten çıktım.'));
+  }
+  const channel = i.options.getChannel('kanal');
+  if (!channel.joinable) return i.reply(hidden('O kanala bağlanma iznim yok.'));
+  await i.deferReply({ flags: MessageFlags.Ephemeral });
+  const connection = joinVoiceChannel({
+    channelId: channel.id, guildId: i.guildId, adapterCreator: i.guild.voiceAdapterCreator, selfDeaf: true, selfMute: true,
+  });
+  if (!connection.listenerCount('error')) connection.on('error', (e) => console.error('Ses:', e.message));
+  try {
+    await entersState(connection, VoiceConnectionStatus.Ready, 20_000);
+  } catch {
+    if (connection.state.status !== VoiceConnectionStatus.Destroyed) connection.destroy();
+    throw new Error('Ses kanalına bağlanılamadı.');
+  }
+  return i.editReply({ embeds: [card('🔊 Ses', `${channel} kanalına katıldım.`)] });
+}
+
 async function handle(i) {
   if (i.isChatInputCommand() && i.commandName === 'ticket') return ticketCommand(i);
+  if (i.isChatInputCommand() && ['sese-gir', 'sesten-cik'].includes(i.commandName)) return voiceCommand(i);
   if (i.isModalSubmit() && i.customId.startsWith('ticket:form:')) return openTicket(i);
   if (i.isStringSelectMenu() && i.customId === 'ticket:type') return i.showModal(ticketForm(i.values[0]));
   if (i.isUserSelectMenu() && ['ticket:adduser', 'ticket:removeuser'].includes(i.customId)) return changeMember(i);
@@ -224,7 +250,11 @@ client.once(Events.ClientReady, async () => {
     .addSubcommand((c) => c.setName('ustlen').setDescription('Bu bileti üstlen'))
     .addSubcommand((c) => c.setName('ekle').setDescription('Bilete kişi ekle').addUserOption(person))
     .addSubcommand((c) => c.setName('cikar').setDescription('Biletten kişi çıkar').addUserOption(person));
-  await client.application.commands.set([command.toJSON()], GUILD_ID || undefined).catch((e) => console.error(e.message));
+  const voice = [['sese-gir', 'Botu seçtiğin ses kanalına sok'], ['sesten-cik', 'Botu sesten çıkar']]
+    .map(([name, text]) => new SlashCommandBuilder().setName(name).setDescription(text).setContexts(0));
+  voice[0].addChannelOption((o) => o.setName('kanal').setDescription('Ses kanalı').setRequired(true)
+    .addChannelTypes(ChannelType.GuildVoice));
+  await client.application.commands.set([command, ...voice].map((c) => c.toJSON()), GUILD_ID || undefined).catch((e) => console.error(e.message));
   console.log(`${client.user.tag} hazır`);
 });
 process.on('unhandledRejection', (e) => console.error(e));
