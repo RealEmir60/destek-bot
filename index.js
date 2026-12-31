@@ -11,7 +11,11 @@ const {
   TOKEN, GUILD_ID = '', YETKILI_ROL_ID = '', YONETICI_ROL_ID = '', TICKET_KATEGORI_ID = '', LOG_KANAL_ID = '',
   BRAND_NAME = 'Beyazatlı Family', PORT = 3000, PANEL_GIF_URL = '',
 } = process.env;
-if (!TOKEN || !YETKILI_ROL_ID || !TICKET_KATEGORI_ID) throw new Error('TOKEN, YETKILI_ROL_ID ve TICKET_KATEGORI_ID gerekli.');
+const missing = Object.entries({ TOKEN, YETKILI_ROL_ID, TICKET_KATEGORI_ID }).filter(([, v]) => !v).map(([k]) => k);
+if (missing.length) {
+  console.error(`HATA: Render → Environment kısmında eksik değişken: ${missing.join(', ')}`);
+  process.exit(1);
+}
 const STAFF = YETKILI_ROL_ID.split(',').map((s) => s.trim()).filter(Boolean);
 
 http.createServer((_, res) => res.end('Ticket botu aktif')).listen(PORT);
